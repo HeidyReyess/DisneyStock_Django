@@ -150,7 +150,7 @@ class Producto(models.Model):
         default=ESTADO_ACTIVO,
     )
     proveedor = models.CharField(max_length=200, null=True, blank=True)
-    imagen = models.CharField(max_length=255, null=True, blank=True)
+    imagen = models.ImageField(upload_to='productos/', max_length=255, null=True, blank=True)
     categoria = models.ForeignKey(
         Categoria,
         on_delete=models.RESTRICT,

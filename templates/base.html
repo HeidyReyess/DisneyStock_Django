@@ -796,7 +796,8 @@
 
         <div class="sidebar-section">Inventario</div>
 
-        <a href="#" class="sidebar-link">
+        <a href="{% url 'productos_index' %}"
+           class="sidebar-link {% if request.resolver_match.url_name and 'productos' in request.resolver_match.url_name %}active{% endif %}">
             <i class="fas fa-box"></i> Productos
         </a>
         <a href="#" class="sidebar-link">

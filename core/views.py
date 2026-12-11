@@ -12,7 +12,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from .decorators import rol_requerido
-from .models import Categoria
+from .models import Categoria, Producto
 
 
 def _obtener_ip_cliente(request) -> str:
@@ -235,3 +235,46 @@ def categorias_destroy(request, pk):
     categoria.delete()
     messages.success(request, f'Categoría "{nombre}" eliminada correctamente.')
     return redirect('categorias_index')
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  MÓDULO DE PRODUCTOS (Listado para admin y empleado)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@login_required
+@require_GET
+def productos_index(request):
+    """Muestra el listado de productos con filtros según el rol del usuario."""
+    es_admin = request.user.es_admin()
+
+    queryset = Producto.objects.select_related('categoria', 'inventario').order_by('nombre')
+    if not es_admin:
+        queryset = queryset.filter(estado=Producto.ESTADO_ACTIVO)
+
+    q = request.GET.get('q', '').strip()
+    categoria_filtro = request.GET.get('categoria', '').strip()
+    estado_filtro = request.GET.get('estado', '').strip()
+
+    if q:
+        queryset = queryset.filter(nombre__icontains=q)
+    if categoria_filtro.isdigit():
+        queryset = queryset.filter(categoria_id=int(categoria_filtro))
+    if es_admin and estado_filtro in (Producto.ESTADO_ACTIVO, Producto.ESTADO_INACTIVO):
+        queryset = queryset.filter(estado=estado_filtro)
+
+    categorias = Categoria.objects.order_by('nombre_categoria')
+    tiene_filtros = bool(q or categoria_filtro or (es_admin and estado_filtro))
+
+    return render(
+        request,
+        'admin/productos/index.html',
+        {
+            'productos': queryset,
+            'categorias': categorias,
+            'q': q,
+            'categoria_filtro': categoria_filtro,
+            'estado_filtro': estado_filtro,
+            'tiene_filtros': tiene_filtros,
+            'es_admin': es_admin,
+        },
+    )

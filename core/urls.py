@@ -14,4 +14,7 @@ urlpatterns = [
     path('categorias/crear/', views.categorias_store, name='categorias_store'),
     path('categorias/<int:pk>/editar/', views.categorias_update, name='categorias_update'),
     path('categorias/<int:pk>/eliminar/', views.categorias_destroy, name='categorias_destroy'),
+
+    # Productos (consulta para administrador y empleado)
+    path('productos/', views.productos_index, name='productos_index'),
 ]

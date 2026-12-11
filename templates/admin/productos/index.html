@@ -1,0 +1,232 @@
+{% extends 'base.html' %}
+{% load disneystock_filters %}
+
+{% block title %}Productos{% endblock %}
+{% block page_title %}Productos{% endblock %}
+
+{% block content %}
+<style>
+    .toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-bottom:22px; }
+    .filters { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .filter-input {
+        padding:8px 12px; border:1.5px solid #E5E7EB; border-radius:9px;
+        font-size:.85rem; color:#1E1B4B; background:#fff; min-width:160px;
+        transition:border-color .2s;
+    }
+    .filter-input:focus { outline:none; border-color:#7C3AED; }
+    .btn-nuevo {
+        display:inline-flex; align-items:center; gap:8px;
+        padding:10px 20px; background:#4A1D96; color:#fff;
+        border:2px solid #4A1D96; border-radius:10px;
+        font-family:'Outfit',sans-serif; font-size:.9rem; font-weight:700;
+        cursor:pointer; transition:all .2s; white-space:nowrap;
+    }
+    .btn-nuevo:hover { background:#7C3AED; border-color:#7C3AED; }
+    .btn-filtrar {
+        padding:8px 16px; background:#F5F3FF; color:#5B21B6;
+        border:1.5px solid #DDD6FE; border-radius:9px;
+        font-size:.85rem; font-weight:600; cursor:pointer; transition:all .2s;
+    }
+    .btn-filtrar:hover { background:#EDE9FE; }
+
+    /* ── Tabla ── */
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.87rem; }
+    thead th {
+        padding:12px 16px; text-align:left;
+        font-size:.72rem; font-weight:700; letter-spacing:.08em;
+        text-transform:uppercase; color:#6B7280;
+        border-bottom:2px solid #F5F3FF; white-space:nowrap;
+    }
+    tbody td { padding:12px 16px; border-bottom:1px solid #F9F5FF; color:#374151; vertical-align:middle; }
+    tbody tr:last-child td { border-bottom:none; }
+    tbody tr:hover td { background:#FAFAFF; }
+
+    /* ── Imagen miniatura ── */
+    .img-thumb {
+        width:42px; height:42px; border-radius:9px; object-fit:cover;
+        border:1px solid #EDE9FE; cursor:zoom-in;
+        transition:transform .2s, box-shadow .2s;
+    }
+    .img-thumb:hover { transform:scale(1.08); box-shadow:0 4px 16px rgba(74,29,150,.18); }
+    .img-placeholder {
+        width:42px; height:42px; border-radius:9px;
+        background:#F5F3FF; border:1px solid #EDE9FE;
+        display:flex; align-items:center; justify-content:center;
+        color:#C4B5FD; font-size:1rem;
+    }
+
+    /* ── Badges ── */
+    .badge {
+        display:inline-flex; align-items:center; gap:4px;
+        padding:3px 10px; border-radius:20px; font-size:.74rem; font-weight:600;
+    }
+    .badge-activo   { background:#D1FAE5; color:#065F46; }
+    .badge-inactivo { background:#F3F4F6; color:#6B7280; }
+    .badge-bajo     { background:#FEE2E2; color:#991B1B; }
+    .badge-ok       { background:#EDE9FE; color:#5B21B6; }
+
+    /* ── Botones acción ── */
+    .btn-accion {
+        display:inline-flex; align-items:center; gap:5px;
+        padding:5px 11px; border-radius:8px;
+        font-size:.79rem; font-weight:600; border:none; cursor:pointer;
+        transition:all .2s; text-decoration:none; white-space:nowrap;
+    }
+    .btn-editar   { background:#EDE9FE; color:#5B21B6; }
+    .btn-editar:hover   { background:#DDD6FE; }
+    .btn-toggle-on  { background:#D1FAE5; color:#065F46; }
+    .btn-toggle-on:hover  { background:#A7F3D0; }
+    .btn-toggle-off { background:#FEF3C7; color:#92400E; }
+    .btn-toggle-off:hover { background:#FDE68A; }
+    .btn-eliminar { background:#FEE2E2; color:#991B1B; }
+    .btn-eliminar:hover { background:#FECACA; }
+
+    /* ── Empty state ── */
+    .empty-row td { text-align:center; padding:48px 16px; color:#9CA3AF; }
+    .empty-row i  { font-size:2rem; color:#C4B5FD; display:block; margin-bottom:10px; }
+
+    /* ── Modal ── */
+    .modal-overlay { display:none; position:fixed; inset:0; z-index:2000; align-items:center; justify-content:center; padding:20px; }
+    .modal-overlay.open { display:flex; }
+    .modal-backdrop { position:absolute; inset:0; background:rgba(30,7,71,.45); }
+    .modal-box {
+        position:relative; background:#fff; border-radius:16px;
+        width:100%; max-width:560px; max-height:90vh; overflow-y:auto;
+        padding:32px 28px; box-shadow:0 20px 60px rgba(74,29,150,.18);
+    }
+    .modal-close { position:absolute; top:14px; right:16px; background:none; border:none; font-size:1.2rem; color:#9CA3AF; cursor:pointer; }
+    .modal-close:hover { color:#4A1D96; }
+</style>
+
+{# Toolbar #}
+<form method="GET" action="{% url 'productos_index' %}">
+<div class="toolbar">
+    <div class="filters">
+        <input type="text" name="q" class="filter-input" placeholder="Buscar producto..." value="{{ q }}">
+        <select name="categoria" class="filter-input">
+            <option value="">Todas las categorías</option>
+            {% for cat in categorias %}
+                <option value="{{ cat.id }}" {% if categoria_filtro == cat.id|stringformat:"s" %}selected{% endif %}>
+                    {{ cat.nombre_categoria }}
+                </option>
+            {% endfor %}
+        </select>
+        {% if es_admin %}
+        <select name="estado" class="filter-input" style="min-width:120px;">
+            <option value="">Todos</option>
+            <option value="activo"   {% if estado_filtro == 'activo' %}selected{% endif %}>Activos</option>
+            <option value="inactivo" {% if estado_filtro == 'inactivo' %}selected{% endif %}>Inactivos</option>
+        </select>
+        {% endif %}
+        <button type="submit" class="btn-filtrar"><i class="fas fa-filter"></i> Filtrar</button>
+        {% if tiene_filtros %}
+            <a href="{% url 'productos_index' %}" class="btn-filtrar" style="text-decoration:none;">
+                <i class="fas fa-xmark"></i> Limpiar
+            </a>
+        {% endif %}
+    </div>
+</div>
+</form>
+
+{# Tabla #}
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Imagen</th>
+                    <th>Nombre</th>
+                    <th>Categoría</th>
+                    <th>Precio venta</th>
+                    {% if es_admin %}
+                    <th>Precio compra</th>
+                    {% endif %}
+                    <th>Stock</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for prod in productos %}
+                <tr>
+                    <td>
+                        {% if prod.imagen %}
+                            <img src="{{ prod.imagen.url }}"
+                                 class="img-thumb"
+                                 alt="{{ prod.nombre }}"
+                                 onclick="verImagen('{{ prod.imagen.url|escapejs }}', '{{ prod.nombre|escapejs }}')">
+                        {% else %}
+                            <div class="img-placeholder"><i class="fas fa-image"></i></div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div style="font-weight:600; color:#1E1B4B;">{{ prod.nombre }}</div>
+                        {% if prod.proveedor %}
+                            <div style="font-size:.77rem; color:#9CA3AF;">{{ prod.proveedor }}</div>
+                        {% endif %}
+                    </td>
+                    <td style="color:#6B7280;">{{ prod.categoria.nombre_categoria|default:"—" }}</td>
+                    <td style="font-weight:600;">$ {{ prod.precio_venta|moneda_cop }}</td>
+                    {% if es_admin %}
+                    <td>$ {{ prod.precio_compra|moneda_cop }}</td>
+                    {% endif %}
+                    <td>
+                        <span class="badge {% if prod.stock_bajo %}badge-bajo{% else %}badge-ok{% endif %}">
+                            <i class="fas {% if prod.stock_bajo %}fa-triangle-exclamation{% else %}fa-check{% endif %}"></i>
+                            {{ prod.stock_actual }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge {% if prod.esta_activo %}badge-activo{% else %}badge-inactivo{% endif %}">
+                            {% if prod.esta_activo %}Activo{% else %}Inactivo{% endif %}
+                        </span>
+                    </td>
+                    <td>
+                        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                            {% if not es_admin %}
+                            <span style="font-size:.8rem; color:#9CA3AF; font-style:italic;">Solo lectura</span>
+                            {% else %}
+                            <span style="font-size:.8rem; color:#9CA3AF;">—</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr class="empty-row">
+                    <td colspan="{% if es_admin %}8{% else %}7{% endif %}">
+                        <i class="fas fa-box-open"></i>
+                        Aún no hay productos registrados.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{# ═══════════════════════════════
+     MODAL VER IMAGEN
+════════════════════════════════ #}
+<div class="modal-overlay" id="modalImagen">
+    <div class="modal-backdrop" onclick="cerrarModal('modalImagen')"></div>
+    <div class="modal-box" style="max-width:500px; padding:20px; text-align:center;">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalImagen')"><i class="fas fa-xmark"></i></button>
+        <div style="font-family:'Outfit',sans-serif; font-weight:700; font-size:1rem; color:#1E1B4B; margin-bottom:14px;" id="modalImagenNombre"></div>
+        <img id="modalImagenSrc" src="" alt=""
+            style="max-width:100%; max-height:70vh; border-radius:12px; object-fit:contain; border:1px solid #EDE9FE; box-shadow:0 4px 24px rgba(74,29,150,.12);">
+    </div>
+</div>
+
+<script>
+    function cerrarModal(id) { document.getElementById(id).classList.remove('open'); }
+    function verImagen(url, nombre) {
+        document.getElementById('modalImagenSrc').src = url;
+        document.getElementById('modalImagenNombre').textContent = nombre;
+        document.getElementById('modalImagen').classList.add('open');
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { cerrarModal('modalImagen'); }
+    });
+</script>
+{% endblock %}
