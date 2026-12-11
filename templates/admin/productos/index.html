@@ -97,6 +97,32 @@
     }
     .modal-close { position:absolute; top:14px; right:16px; background:none; border:none; font-size:1.2rem; color:#9CA3AF; cursor:pointer; }
     .modal-close:hover { color:#4A1D96; }
+    .modal-title { font-family:'Outfit',sans-serif; font-size:1.1rem; font-weight:800; color:#1E1B4B; margin-bottom:20px; display:flex; align-items:center; gap:10px; }
+    .modal-title i { color:#7C3AED; }
+
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media(max-width:500px) { .form-grid { grid-template-columns:1fr; } }
+    .form-group { margin-bottom:0; }
+    .form-group.full { grid-column:1/-1; }
+    .form-label { display:block; font-size:.81rem; font-weight:600; color:#374151; margin-bottom:5px; }
+    .form-input, .form-select, .form-textarea {
+        width:100%; padding:9px 12px; border:1.5px solid #E5E7EB; border-radius:9px;
+        font-size:.9rem; color:#1E1B4B; font-family:'Inter',sans-serif;
+        transition:border-color .2s; background:#FAFAFA; box-sizing:border-box;
+    }
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+        outline:none; border-color:#7C3AED; box-shadow:0 0 0 3px rgba(124,58,237,.1); background:#fff;
+    }
+    .form-input.is-invalid, .form-select.is-invalid { border-color:#EF4444; }
+    .invalid-msg { font-size:.76rem; color:#EF4444; margin-top:3px; }
+    .modal-footer { display:flex; gap:10px; justify-content:flex-end; margin-top:22px; }
+    .btn-cancelar { padding:9px 18px; background:#F5F3FF; color:#5B21B6; border:1.5px solid #DDD6FE; border-radius:9px; font-size:.87rem; font-weight:600; cursor:pointer; }
+    .btn-cancelar:hover { background:#EDE9FE; }
+    .btn-guardar { padding:9px 22px; background:#4A1D96; color:#fff; border:2px solid #4A1D96; border-radius:9px; font-family:'Outfit',sans-serif; font-size:.88rem; font-weight:700; cursor:pointer; }
+    .btn-guardar:hover { background:#7C3AED; border-color:#7C3AED; }
+
+    /* Preview imagen */
+    .img-preview { width:80px; height:80px; border-radius:10px; object-fit:cover; border:2px solid #EDE9FE; display:none; margin-top:8px; }
 </style>
 
 {# Toolbar #}
@@ -126,6 +152,11 @@
             </a>
         {% endif %}
     </div>
+    {% if es_admin %}
+    <button type="button" class="btn-nuevo" onclick="abrirModalCrear()">
+        <i class="fas fa-plus"></i> Nuevo producto
+    </button>
+    {% endif %}
 </div>
 </form>
 
@@ -184,10 +215,42 @@
                     </td>
                     <td>
                         <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                            {% if not es_admin %}
-                            <span style="font-size:.8rem; color:#9CA3AF; font-style:italic;">Solo lectura</span>
+                            {% if es_admin %}
+                            {# Editar #}
+                            <button type="button" class="btn-accion btn-editar"
+                                onclick="abrirModalEditar(
+                                    {{ prod.id }},
+                                    '{{ prod.nombre|escapejs }}',
+                                    '{{ prod.precio_venta }}',
+                                    '{{ prod.precio_compra }}',
+                                    '{{ prod.fecha_ingreso|date:"Y-m-d" }}',
+                                    '{{ prod.proveedor|default_if_none:""|escapejs }}',
+                                    '{{ prod.categoria_id|default:"" }}',
+                                    '{{ prod.stock_minimo }}',
+                                    '{% if prod.imagen %}{{ prod.imagen.url|escapejs }}{% endif %}'
+                                )">
+                                <i class="fas fa-pen"></i> Editar
+                            </button>
+
+                            {# Toggle activo/inactivo #}
+                            <form method="POST" action="{% url 'productos_toggle' prod.id %}" style="display:inline;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-accion {% if prod.esta_activo %}btn-toggle-on{% else %}btn-toggle-off{% endif %}">
+                                    <i class="fas {% if prod.esta_activo %}fa-toggle-on{% else %}fa-toggle-off{% endif %}"></i>
+                                    {% if prod.esta_activo %}Desactivar{% else %}Activar{% endif %}
+                                </button>
+                            </form>
+
+                            {# Eliminar #}
+                            <form method="POST" action="{% url 'productos_destroy' prod.id %}" style="display:inline;"
+                                  onsubmit="confirmarEliminar(event, '{{ prod.nombre|escapejs }}', {% if prod.tiene_dep_venta or prod.tiene_dep_mov %}true{% else %}false{% endif %}); return false;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-accion btn-eliminar">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
                             {% else %}
-                            <span style="font-size:.8rem; color:#9CA3AF;">—</span>
+                            <span style="font-size:.8rem; color:#9CA3AF; font-style:italic;">Solo lectura</span>
                             {% endif %}
                         </div>
                     </td>
@@ -205,6 +268,212 @@
     </div>
 </div>
 
+{% if es_admin %}
+{# ═══════════════════════════════
+     MODAL CREAR
+════════════════════════════════ #}
+<div class="modal-overlay {% if abrir_modal_crear %}open{% endif %}" id="modalCrear">
+    <div class="modal-backdrop" onclick="cerrarModal('modalCrear')"></div>
+    <div class="modal-box">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalCrear')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title"><i class="fas fa-box-open"></i> Nuevo producto</div>
+
+        <form method="POST" action="{% url 'productos_store' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label class="form-label">Nombre <span style="color:#EF4444">*</span></label>
+                    <input type="text" name="nombre" class="form-input {% if crear_errors.nombre %}is-invalid{% endif %}"
+                        value="{{ crear_old.nombre|default:'' }}" placeholder="Ej: Manilla de flores" maxlength="255" autocomplete="off">
+                    {% if crear_errors.nombre %}<div class="invalid-msg">{{ crear_errors.nombre }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Precio venta <span style="color:#EF4444">*</span></label>
+                    <input type="number" name="precio_venta" class="form-input {% if crear_errors.precio_venta %}is-invalid{% endif %}"
+                        value="{{ crear_old.precio_venta|default:'' }}" min="1" step="1" placeholder="Ej: 15000">
+                    {% if crear_errors.precio_venta %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.precio_venta }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Precio compra <span style="color:#EF4444">*</span></label>
+                    <input type="number" name="precio_compra" class="form-input {% if crear_errors.precio_compra %}is-invalid{% endif %}"
+                        value="{{ crear_old.precio_compra|default:'' }}" min="1" step="1" placeholder="Ej: 8000">
+                    {% if crear_errors.precio_compra %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.precio_compra }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Stock inicial <span style="color:#EF4444">*</span></label>
+                    <input type="number" name="stock_inicial" class="form-input {% if crear_errors.stock_inicial %}is-invalid{% endif %}"
+                        value="{{ crear_old.stock_inicial|default:'0' }}" min="0" step="1">
+                    {% if crear_errors.stock_inicial %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.stock_inicial }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Stock mínimo <span style="color:#EF4444">*</span></label>
+                    <input type="number" name="stock_minimo" class="form-input {% if crear_errors.stock_minimo %}is-invalid{% endif %}"
+                        value="{{ crear_old.stock_minimo|default:stock_minimo_defecto }}" min="1" step="1">
+                    {% if crear_errors.stock_minimo %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.stock_minimo }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Fecha de ingreso <span style="color:#EF4444">*</span></label>
+                    <input type="date" name="fecha_ingreso" class="form-input {% if crear_errors.fecha_ingreso %}is-invalid{% endif %}"
+                        value="{{ crear_old.fecha_ingreso|default:hoy }}">
+                    {% if crear_errors.fecha_ingreso %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.fecha_ingreso }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Categoría <span style="color:#EF4444">*</span></label>
+                    <select name="categoria_id" class="form-select {% if crear_errors.categoria_id %}is-invalid{% endif %}">
+                        <option value="" disabled {% if not crear_old.categoria_id %}selected{% endif %}>Selecciona una categoría...</option>
+                        {% for cat in categorias %}
+                            <option value="{{ cat.id }}" {% if crear_old.categoria_id == cat.id|stringformat:"s" %}selected{% endif %}>
+                                {{ cat.nombre_categoria }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    {% if crear_errors.categoria_id %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.categoria_id }}</div>{% endif %}
+                </div>
+
+                <div class="form-group full">
+                    <label class="form-label">Proveedor</label>
+                    <input type="text" name="proveedor" class="form-input {% if crear_errors.proveedor %}is-invalid{% endif %}"
+                        value="{{ crear_old.proveedor|default:'' }}" placeholder="Nombre del proveedor" maxlength="200">
+                    {% if crear_errors.proveedor %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.proveedor }}</div>{% endif %}
+                </div>
+
+                <div class="form-group full">
+                    <label class="form-label">Imagen del producto</label>
+                    <input type="file" name="imagen" class="form-input {% if crear_errors.imagen %}is-invalid{% endif %}" accept="image/*"
+                        onchange="previewImagen(this, 'previewCrear')">
+                    <img id="previewCrear" class="img-preview" alt="Preview">
+                    {% if crear_errors.imagen %}<div class="invalid-msg">{{ crear_errors.imagen }}</div>{% endif %}
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-cancelar" onclick="cerrarModal('modalCrear')">Cancelar</button>
+                <button type="submit" class="btn-guardar"><i class="fas fa-check"></i> Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ═══════════════════════════════
+     MODAL EDITAR
+════════════════════════════════ #}
+<div class="modal-overlay {% if abrir_modal_editar %}open{% endif %}" id="modalEditar">
+    <div class="modal-backdrop" onclick="cerrarModal('modalEditar')"></div>
+    <div class="modal-box">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalEditar')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title"><i class="fas fa-pen"></i> Editar producto</div>
+
+        <form method="POST" id="formEditar" action="{% if producto_editando %}{% url 'productos_update' producto_editando.id %}{% endif %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" id="edit_id" name="_edit_id" value="{{ editar_old.id|default:'' }}">
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label class="form-label">Nombre <span style="color:#EF4444">*</span></label>
+                    <input type="text" id="edit_nombre" name="nombre" class="form-input {% if editar_errors.nombre %}is-invalid{% endif %}" maxlength="255" autocomplete="off"
+                        value="{{ editar_old.nombre|default:'' }}">
+                    {% if editar_errors.nombre %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.nombre }}</div>{% endif %}
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Precio venta <span style="color:#EF4444">*</span></label>
+                    <input type="number" id="edit_pventa" name="precio_venta" class="form-input {% if editar_errors.precio_venta %}is-invalid{% endif %}" min="1" step="1"
+                        value="{{ editar_old.precio_venta|default:'' }}">
+                    {% if editar_errors.precio_venta %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.precio_venta }}</div>{% endif %}
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Precio compra <span style="color:#EF4444">*</span></label>
+                    <input type="number" id="edit_pcompra" name="precio_compra" class="form-input {% if editar_errors.precio_compra %}is-invalid{% endif %}" min="1" step="1"
+                        value="{{ editar_old.precio_compra|default:'' }}">
+                    {% if editar_errors.precio_compra %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.precio_compra }}</div>{% endif %}
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Stock mínimo <span style="color:#EF4444">*</span></label>
+                    <input type="number" id="edit_minimo" name="stock_minimo" class="form-input {% if editar_errors.stock_minimo %}is-invalid{% endif %}" min="1" step="1"
+                        value="{{ editar_old.stock_minimo|default:'' }}">
+                    {% if editar_errors.stock_minimo %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.stock_minimo }}</div>{% endif %}
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fecha de ingreso <span style="color:#EF4444">*</span></label>
+                    <input type="date" id="edit_fecha" name="fecha_ingreso" class="form-input {% if editar_errors.fecha_ingreso %}is-invalid{% endif %}"
+                        value="{{ editar_old.fecha_ingreso|default:'' }}">
+                    {% if editar_errors.fecha_ingreso %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.fecha_ingreso }}</div>{% endif %}
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Categoría <span style="color:#EF4444">*</span></label>
+                    <select id="edit_categoria" name="categoria_id" class="form-select {% if editar_errors.categoria_id %}is-invalid{% endif %}">
+                        <option value="" disabled>Selecciona una categoría...</option>
+                        {% for cat in categorias %}
+                            <option value="{{ cat.id }}" {% if editar_old.categoria_id == cat.id|stringformat:"s" %}selected{% endif %}>
+                                {{ cat.nombre_categoria }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    {% if editar_errors.categoria_id %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.categoria_id }}</div>{% endif %}
+                </div>
+                <div class="form-group full">
+                    <label class="form-label">Proveedor</label>
+                    <input type="text" id="edit_proveedor" name="proveedor" class="form-input {% if editar_errors.proveedor %}is-invalid{% endif %}" maxlength="200"
+                        value="{{ editar_old.proveedor|default:'' }}">
+                    {% if editar_errors.proveedor %}<div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.proveedor }}</div>{% endif %}
+                </div>
+                <div class="form-group full">
+                    <label class="form-label">Nueva imagen <span style="font-size:.76rem; color:#9CA3AF;">(deja vacío para conservar la actual)</span></label>
+                    <input type="file" name="imagen" class="form-input {% if editar_errors.imagen %}is-invalid{% endif %}" accept="image/*"
+                        onchange="previewImagen(this, 'previewEditar')">
+                    {% if producto_editando and producto_editando.imagen %}
+                        <img id="previewEditarActual" class="img-preview" alt="Imagen actual" style="display:block;" src="{{ producto_editando.imagen.url }}">
+                    {% else %}
+                        <img id="previewEditarActual" class="img-preview" alt="Imagen actual" style="display:none;">
+                    {% endif %}
+                    <img id="previewEditar" class="img-preview" alt="Nueva imagen">
+                    {% if editar_errors.imagen %}<div class="invalid-msg">{{ editar_errors.imagen }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-cancelar" onclick="cerrarModal('modalEditar')">Cancelar</button>
+                <button type="submit" class="btn-guardar"><i class="fas fa-check"></i> Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ═══════════════════════════════
+     MODAL CONFIRMAR ACCIÓN
+════════════════════════════════ #}
+<div class="modal-overlay" id="modalConfirm">
+    <div class="modal-backdrop" onclick="cerrarModal('modalConfirm')"></div>
+    <div class="modal-box" style="max-width:420px;">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalConfirm')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title" id="modalConfirmTitle" style="margin-bottom:12px;"></div>
+        <p id="modalConfirmMsg" style="font-size:.88rem;color:#374151;margin-bottom:22px;"></p>
+        <div class="modal-footer" style="margin-top:0;">
+            <button id="modalConfirmCancel" type="button" class="btn-cancelar" onclick="cerrarModal('modalConfirm')">Cancelar</button>
+            <button id="modalConfirmOk" type="button" class="btn-guardar" style="background:#DC2626;border-color:#DC2626;">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+{# ═══════════════════════════════
+     MODAL AVISO (no se puede eliminar)
+════════════════════════════════ #}
+<div class="modal-overlay" id="modalAviso">
+    <div class="modal-backdrop" onclick="cerrarModal('modalAviso')"></div>
+    <div class="modal-box" style="max-width:420px;">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalAviso')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title" style="margin-bottom:12px;"><i class="fas fa-circle-exclamation" style="color:#DC2626;"></i> No se puede eliminar</div>
+        <p id="modalAvisoMsg" style="font-size:.88rem;color:#374151;margin-bottom:22px;"></p>
+        <div class="modal-footer" style="margin-top:0;">
+            <button type="button" class="btn-guardar" onclick="cerrarModal('modalAviso')">Entendido</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 {# ═══════════════════════════════
      MODAL VER IMAGEN
 ════════════════════════════════ #}
@@ -219,14 +488,79 @@
 </div>
 
 <script>
-    function cerrarModal(id) { document.getElementById(id).classList.remove('open'); }
+    function cerrarModal(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('open');
+    }
+    function abrirModalCrear() {
+        const el = document.getElementById('modalCrear');
+        if (el) el.classList.add('open');
+    }
+
+    function abrirModalEditar(id, nombre, pventa, pcompra, fecha, proveedor, catId, minimo, imgUrl) {
+        document.getElementById('formEditar').action = '/productos/' + id + '/editar/';
+        document.getElementById('edit_id').value       = id;
+        document.getElementById('edit_nombre').value    = nombre;
+        document.getElementById('edit_pventa').value    = parseInt(pventa);
+        document.getElementById('edit_pcompra').value   = parseInt(pcompra);
+        document.getElementById('edit_fecha').value     = fecha;
+        document.getElementById('edit_proveedor').value = proveedor;
+        document.getElementById('edit_minimo').value    = parseInt(minimo);
+
+        const sel = document.getElementById('edit_categoria');
+        for (let opt of sel.options) opt.selected = opt.value == catId;
+
+        const imgActual = document.getElementById('previewEditarActual');
+        if (imgUrl) { imgActual.src = imgUrl; imgActual.style.display = 'block'; }
+        else        { imgActual.style.display = 'none'; }
+
+        document.getElementById('previewEditar').style.display = 'none';
+        document.getElementById('modalEditar').classList.add('open');
+    }
+
+    function previewImagen(input, previewId) {
+        const img = document.getElementById(previewId);
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => { img.src = e.target.result; img.style.display = 'block'; };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function confirmarEliminar(e, nombre, tieneDep) {
+        e.preventDefault();
+        if (tieneDep) {
+            document.getElementById('modalAvisoMsg').textContent =
+                'No se puede eliminar "' + nombre + '": tiene ventas o movimientos registrados. Desactívalo en su lugar.';
+            document.getElementById('modalAviso').classList.add('open');
+            return;
+        }
+        document.getElementById('modalConfirmTitle').innerHTML =
+            '<i class="fas fa-trash" style="color:#DC2626;"></i> Eliminar producto';
+        document.getElementById('modalConfirmMsg').textContent =
+            '¿Seguro que deseas eliminar "' + nombre + '"?';
+        const form = e.target.closest('form');
+        document.getElementById('modalConfirmOk').onclick = function() {
+            cerrarModal('modalConfirm');
+            form.submit();
+        };
+        document.getElementById('modalConfirm').classList.add('open');
+    }
+
     function verImagen(url, nombre) {
         document.getElementById('modalImagenSrc').src = url;
         document.getElementById('modalImagenNombre').textContent = nombre;
         document.getElementById('modalImagen').classList.add('open');
     }
+
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { cerrarModal('modalImagen'); }
+        if (e.key === 'Escape') {
+            cerrarModal('modalCrear');
+            cerrarModal('modalEditar');
+            cerrarModal('modalConfirm');
+            cerrarModal('modalAviso');
+            cerrarModal('modalImagen');
+        }
     });
 </script>
 {% endblock %}
