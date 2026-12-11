@@ -8,4 +8,10 @@ urlpatterns = [
     path('logout/', views.logout_view, name='logout'),
     path('dashboard/', views.dashboard_view, name='dashboard'),
     path('prueba-admin/', views.prueba_admin_view, name='prueba_admin'),
+
+    # Categorías (solo administrador)
+    path('categorias/', views.categorias_index, name='categorias_index'),
+    path('categorias/crear/', views.categorias_store, name='categorias_store'),
+    path('categorias/<int:pk>/editar/', views.categorias_update, name='categorias_update'),
+    path('categorias/<int:pk>/eliminar/', views.categorias_destroy, name='categorias_destroy'),
 ]

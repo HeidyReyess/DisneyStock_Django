@@ -1,15 +1,18 @@
 import math
 import time
 
+from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
+from django.db.models import Count
 from django.http import HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .decorators import rol_requerido
+from .models import Categoria
 
 
 def _obtener_ip_cliente(request) -> str:
@@ -130,3 +133,105 @@ def dashboard_view(request):
 def prueba_admin_view(request):
     """Ruta de verificación protegida exclusivamente para el rol administrador."""
     return HttpResponse('Acceso autorizado solo para administrador.', content_type='text/plain; charset=utf-8')
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  MÓDULO DE CATEGORÍAS (Solo Administrador)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _validar_categoria(nombre: str, descripcion: str, exclude_pk=None) -> dict:
+    """Valida nombre y descripción de categoría con las mismas reglas y mensajes que Laravel."""
+    errores = {}
+    if not nombre:
+        errores['nombre_categoria'] = 'El nombre es obligatorio.'
+    elif len(nombre) > 100:
+        errores['nombre_categoria'] = 'El nombre no puede superar 100 caracteres.'
+    else:
+        qs = Categoria.objects.filter(nombre_categoria__iexact=nombre)
+        if exclude_pk is not None:
+            qs = qs.exclude(pk=exclude_pk)
+        if qs.exists():
+            errores['nombre_categoria'] = 'Ya existe una categoría con ese nombre.'
+
+    if len(descripcion) > 200:
+        errores['descripcion'] = 'La descripción no puede superar 200 caracteres.'
+
+    return errores
+
+
+def _render_categorias(request, **extra_context):
+    categorias = Categoria.objects.annotate(productos_count=Count('productos')).order_by('nombre_categoria')
+    context = {'categorias': categorias}
+    context.update(extra_context)
+    return render(request, 'admin/categorias/index.html', context)
+
+
+@rol_requerido('administrador')
+@require_GET
+def categorias_index(request):
+    """Muestra el listado de categorías con el conteo de productos asociados."""
+    return _render_categorias(request)
+
+
+@rol_requerido('administrador')
+@require_POST
+def categorias_store(request):
+    """Crea una nueva categoría validando unicidad y longitud."""
+    nombre = request.POST.get('nombre_categoria', '').strip()
+    descripcion = request.POST.get('descripcion', '').strip()
+
+    errores = _validar_categoria(nombre, descripcion)
+    if errores:
+        return _render_categorias(
+            request,
+            crear_errors=errores,
+            crear_old={'nombre_categoria': nombre, 'descripcion': descripcion},
+            abrir_modal_crear=True,
+        )
+
+    Categoria.objects.create(
+        nombre_categoria=nombre,
+        descripcion=descripcion or None,
+    )
+    messages.success(request, f'Categoría "{nombre}" creada correctamente.')
+    return redirect('categorias_index')
+
+
+@rol_requerido('administrador')
+@require_POST
+def categorias_update(request, pk):
+    """Actualiza una categoría existente excluyéndola de la regla de unicidad."""
+    categoria = get_object_or_404(Categoria, pk=pk)
+    nombre = request.POST.get('nombre_categoria', '').strip()
+    descripcion = request.POST.get('descripcion', '').strip()
+
+    errores = _validar_categoria(nombre, descripcion, exclude_pk=categoria.pk)
+    if errores:
+        return _render_categorias(
+            request,
+            editar_errors=errores,
+            editar_old={'id': categoria.pk, 'nombre_categoria': nombre, 'descripcion': descripcion},
+            abrir_modal_editar=True,
+        )
+
+    categoria.nombre_categoria = nombre
+    categoria.descripcion = descripcion or None
+    categoria.save()
+
+    messages.success(request, f'Categoría "{categoria.nombre_categoria}" actualizada correctamente.')
+    return redirect('categorias_index')
+
+
+@rol_requerido('administrador')
+@require_POST
+def categorias_destroy(request, pk):
+    """Elimina la categoría si no tiene productos asociados."""
+    categoria = get_object_or_404(Categoria, pk=pk)
+    if categoria.tiene_productos():
+        messages.error(request, 'No se puede eliminar una categoría que tiene productos asociados.')
+        return redirect('categorias_index')
+
+    nombre = categoria.nombre_categoria
+    categoria.delete()
+    messages.success(request, f'Categoría "{nombre}" eliminada correctamente.')
+    return redirect('categorias_index')

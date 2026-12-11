@@ -804,7 +804,8 @@
         </a>
 
         {% if request.user.es_admin %}
-        <a href="#" class="sidebar-link">
+        <a href="{% url 'categorias_index' %}"
+           class="sidebar-link {% if request.resolver_match.url_name and 'categorias' in request.resolver_match.url_name %}active{% endif %}">
             <i class="fas fa-tags"></i> Categorías
         </a>
         {% endif %}

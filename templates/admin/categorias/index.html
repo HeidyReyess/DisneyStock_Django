@@ -1,0 +1,321 @@
+{% extends 'base.html' %}
+
+{% block title %}Categorías{% endblock %}
+{% block page_title %}Categorías{% endblock %}
+
+{% block content %}
+<style>
+    /* ── Toolbar ── */
+    .toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-bottom:24px; }
+    .btn-nuevo {
+        display:inline-flex; align-items:center; gap:8px;
+        padding:10px 20px; background:#4A1D96; color:#fff;
+        border:2px solid #4A1D96; border-radius:10px;
+        font-family:'Outfit',sans-serif; font-size:.9rem; font-weight:700;
+        text-decoration:none; cursor:pointer; transition:all .2s;
+    }
+    .btn-nuevo:hover { background:#7C3AED; border-color:#7C3AED; }
+
+    /* ── Tabla ── */
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.88rem; }
+    thead th {
+        padding:12px 16px; text-align:left;
+        font-size:.72rem; font-weight:700; letter-spacing:.08em;
+        text-transform:uppercase; color:#6B7280;
+        border-bottom:2px solid #F5F3FF; white-space:nowrap;
+    }
+    tbody td { padding:13px 16px; border-bottom:1px solid #F9F5FF; color:#374151; vertical-align:middle; }
+    tbody tr:last-child td { border-bottom:none; }
+    tbody tr:hover td { background:#FAFAFF; }
+
+    /* ── Badge contador ── */
+    .badge-count {
+        display:inline-flex; align-items:center; justify-content:center;
+        min-width:22px; height:22px; padding:0 6px;
+        background:#EDE9FE; color:#5B21B6;
+        border-radius:20px; font-size:.75rem; font-weight:700;
+    }
+    .badge-count.zero { background:#F3F4F6; color:#9CA3AF; }
+
+    /* ── Botones acción ── */
+    .btn-accion {
+        display:inline-flex; align-items:center; gap:5px;
+        padding:6px 12px; border-radius:8px;
+        font-size:.8rem; font-weight:600; border:none; cursor:pointer;
+        transition:all .2s; text-decoration:none;
+    }
+    .btn-editar  { background:#EDE9FE; color:#5B21B6; }
+    .btn-editar:hover  { background:#DDD6FE; }
+    .btn-eliminar { background:#FEE2E2; color:#991B1B; }
+    .btn-eliminar:hover { background:#FECACA; }
+    .btn-eliminar:disabled { opacity:.45; cursor:not-allowed; }
+
+    /* ── Empty state ── */
+    .empty-row td { text-align:center; padding:40px 16px; color:#9CA3AF; }
+    .empty-row i  { font-size:1.8rem; color:#C4B5FD; display:block; margin-bottom:8px; }
+
+    /* ── Modal ── */
+    .modal-overlay {
+        display:none; position:fixed; inset:0; z-index:2000;
+        align-items:center; justify-content:center; padding:24px;
+    }
+    .modal-overlay.open { display:flex; }
+    .modal-backdrop { position:absolute; inset:0; background:rgba(30,7,71,.45); }
+    .modal-box {
+        position:relative; background:#fff; border-radius:16px;
+        max-width:480px; width:100%; padding:36px 32px;
+        box-shadow:0 20px 60px rgba(74,29,150,.18);
+    }
+    .modal-close {
+        position:absolute; top:14px; right:16px;
+        background:none; border:none; font-size:1.2rem;
+        color:#9CA3AF; cursor:pointer;
+    }
+    .modal-close:hover { color:#4A1D96; }
+    .modal-title {
+        font-family:'Outfit',sans-serif; font-size:1.15rem;
+        font-weight:800; color:#1E1B4B; margin-bottom:20px;
+        display:flex; align-items:center; gap:10px;
+    }
+    .modal-title i { color:#7C3AED; }
+
+    /* ── Form ── */
+    .form-group { margin-bottom:18px; }
+    .form-label { display:block; font-size:.82rem; font-weight:600; color:#374151; margin-bottom:6px; }
+    .form-input, .form-textarea {
+        width:100%; padding:10px 14px;
+        border:1.5px solid #E5E7EB; border-radius:9px;
+        font-size:.92rem; color:#1E1B4B; font-family:'Inter',sans-serif;
+        transition:border-color .2s, box-shadow .2s; background:#FAFAFA;
+        box-sizing:border-box;
+    }
+    .form-input:focus, .form-textarea:focus {
+        outline:none; border-color:#7C3AED;
+        box-shadow:0 0 0 3px rgba(124,58,237,.1); background:#fff;
+    }
+    .form-textarea { resize:vertical; min-height:80px; }
+    .form-input.is-invalid, .form-textarea.is-invalid { border-color:#EF4444; }
+    .invalid-msg { font-size:.77rem; color:#EF4444; margin-top:4px; display:flex; align-items:center; gap:4px; }
+
+    .modal-footer { display:flex; gap:10px; justify-content:flex-end; margin-top:24px; }
+    .btn-cancelar {
+        padding:9px 20px; background:#F5F3FF; color:#5B21B6;
+        border:1.5px solid #DDD6FE; border-radius:9px;
+        font-size:.88rem; font-weight:600; cursor:pointer; transition:all .2s;
+    }
+    .btn-cancelar:hover { background:#EDE9FE; }
+    .btn-guardar {
+        padding:9px 22px; background:#4A1D96; color:#fff;
+        border:2px solid #4A1D96; border-radius:9px;
+        font-family:'Outfit',sans-serif; font-size:.9rem; font-weight:700;
+        cursor:pointer; transition:all .2s;
+    }
+    .btn-guardar:hover { background:#7C3AED; border-color:#7C3AED; }
+
+    @media (max-width: 768px) {
+        .col-creada { display: none !important; }
+    }
+</style>
+
+{# Toolbar #}
+<div class="toolbar">
+    <div>
+        <p style="font-size:.85rem; color:#6B7280; margin-top:4px;">
+            {{ categorias|length }} {% if categorias|length == 1 %}categoría registrada{% else %}categorías registradas{% endif %}
+        </p>
+    </div>
+    <button type="button" class="btn-nuevo" onclick="abrirModalCrear()">
+        <i class="fas fa-plus"></i> Nueva categoría
+    </button>
+</div>
+
+{# Tabla #}
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Nombre</th>
+                    <th>Descripción</th>
+                    <th>Productos</th>
+                    <th class="col-creada">Creada</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cat in categorias %}
+                <tr>
+                    <td style="color:#9CA3AF; font-size:.8rem;">{{ forloop.counter }}</td>
+                    <td style="font-weight:600; color:#1E1B4B;">{{ cat.nombre_categoria }}</td>
+                    <td style="color:#6B7280;">{{ cat.descripcion|default:"—" }}</td>
+                    <td>
+                        <span class="badge-count {% if cat.productos_count == 0 %}zero{% endif %}">
+                            {{ cat.productos_count }}
+                        </span>
+                    </td>
+                    <td class="col-creada" style="color:#9CA3AF; font-size:.82rem;">{{ cat.created_at|date:"d/m/Y"|default:"—" }}</td>
+                    <td>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" class="btn-accion btn-editar"
+                                onclick="abrirModalEditar({{ cat.id }}, '{{ cat.nombre_categoria|escapejs }}', '{{ cat.descripcion|default_if_none:''|escapejs }}')">
+                                <i class="fas fa-pen"></i> Editar
+                            </button>
+                            <form method="POST" action="{% url 'categorias_destroy' cat.id %}"
+                                  onsubmit="confirmarEliminar(event, '{{ cat.nombre_categoria|escapejs }}', {{ cat.productos_count }}); return false;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-accion btn-eliminar"
+                                    {% if cat.productos_count > 0 %}disabled title="No se puede eliminar: tiene {{ cat.productos_count }} producto{% if cat.productos_count != 1 %}s{% endif %} asociado{% if cat.productos_count != 1 %}s{% endif %}."{% endif %}>
+                                    <i class="fas fa-trash"></i> Eliminar
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr class="empty-row">
+                    <td colspan="6">
+                        <i class="fas fa-tags"></i>
+                        Aún no hay categorías registradas.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{# ═══════════════════════════
+     MODAL CREAR
+════════════════════════════ #}
+<div class="modal-overlay {% if abrir_modal_crear %}open{% endif %}" id="modalCrear">
+    <div class="modal-backdrop" onclick="cerrarModal('modalCrear')"></div>
+    <div class="modal-box">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalCrear')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title"><i class="fas fa-tags"></i> Nueva categoría</div>
+
+        <form method="POST" action="{% url 'categorias_store' %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label class="form-label" for="nombre_crear">Nombre <span style="color:#EF4444">*</span></label>
+                <input type="text" id="nombre_crear" name="nombre_categoria"
+                    class="form-input {% if crear_errors.nombre_categoria %}is-invalid{% endif %}"
+                    value="{{ crear_old.nombre_categoria|default:'' }}"
+                    placeholder="Ej: Manillas" maxlength="100" autocomplete="off">
+                {% if crear_errors.nombre_categoria %}
+                    <div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.nombre_categoria }}</div>
+                {% endif %}
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="desc_crear">Descripción</label>
+                <textarea id="desc_crear" name="descripcion"
+                    class="form-textarea {% if crear_errors.descripcion %}is-invalid{% endif %}"
+                    placeholder="Descripción opcional..." maxlength="200">{{ crear_old.descripcion|default:'' }}</textarea>
+                {% if crear_errors.descripcion %}
+                    <div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ crear_errors.descripcion }}</div>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-cancelar" onclick="cerrarModal('modalCrear')">Cancelar</button>
+                <button type="submit" class="btn-guardar"><i class="fas fa-check"></i> Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ═══════════════════════════
+     MODAL EDITAR
+════════════════════════════ #}
+<div class="modal-overlay {% if abrir_modal_editar %}open{% endif %}" id="modalEditar">
+    <div class="modal-backdrop" onclick="cerrarModal('modalEditar')"></div>
+    <div class="modal-box">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalEditar')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title"><i class="fas fa-pen"></i> Editar categoría</div>
+
+        <form method="POST" id="formEditar" action="{% if editar_old %}{% url 'categorias_update' editar_old.id %}{% endif %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label class="form-label" for="nombre_editar">Nombre <span style="color:#EF4444">*</span></label>
+                <input type="text" id="nombre_editar" name="nombre_categoria"
+                    class="form-input {% if editar_errors.nombre_categoria %}is-invalid{% endif %}"
+                    value="{{ editar_old.nombre_categoria|default:'' }}"
+                    placeholder="Nombre de la categoría"
+                    maxlength="100" autocomplete="off">
+                {% if editar_errors.nombre_categoria %}
+                    <div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.nombre_categoria }}</div>
+                {% endif %}
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="desc_editar">Descripción</label>
+                <textarea id="desc_editar" name="descripcion"
+                    class="form-textarea {% if editar_errors.descripcion %}is-invalid{% endif %}"
+                    placeholder="Descripción opcional..."
+                    maxlength="200">{{ editar_old.descripcion|default:'' }}</textarea>
+                {% if editar_errors.descripcion %}
+                    <div class="invalid-msg"><i class="fas fa-circle-exclamation"></i> {{ editar_errors.descripcion }}</div>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-cancelar" onclick="cerrarModal('modalEditar')">Cancelar</button>
+                <button type="submit" class="btn-guardar"><i class="fas fa-check"></i> Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# Modal confirmar eliminar categoría #}
+<div class="modal-overlay" id="modalConfirmCat">
+    <div class="modal-backdrop" onclick="cerrarModal('modalConfirmCat')"></div>
+    <div class="modal-box" style="max-width:420px;">
+        <button type="button" class="modal-close" onclick="cerrarModal('modalConfirmCat')"><i class="fas fa-xmark"></i></button>
+        <div class="modal-title" id="modalConfirmCatTitle" style="margin-bottom:12px;"></div>
+        <p id="modalConfirmCatMsg" style="font-size:.88rem;color:#374151;margin-bottom:22px;"></p>
+        <div class="modal-footer" style="margin-top:0;">
+            <button type="button" class="btn-cancelar" onclick="cerrarModal('modalConfirmCat')">Cancelar</button>
+            <button id="modalConfirmCatOk" type="button" class="btn-guardar" style="background:#DC2626;border-color:#DC2626;">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ── Abrir / cerrar modales ──────────────────────────────
+    function abrirModalCrear() {
+        document.getElementById('modalCrear').classList.add('open');
+    }
+    function abrirModalEditar(id, nombre, desc) {
+        document.getElementById('formEditar').action = '/categorias/' + id + '/editar/';
+        document.getElementById('nombre_editar').value = nombre;
+        document.getElementById('desc_editar').value   = desc;
+        document.getElementById('modalEditar').classList.add('open');
+    }
+    function cerrarModal(id) {
+        document.getElementById(id).classList.remove('open');
+    }
+
+    // Cerrar con Escape
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            cerrarModal('modalCrear');
+            cerrarModal('modalEditar');
+            cerrarModal('modalConfirmCat');
+        }
+    });
+
+    // ── Confirmar eliminación ───────────────────────────────
+    function confirmarEliminar(e, nombre, count) {
+        e.preventDefault();
+        if (count > 0) return;
+        document.getElementById('modalConfirmCatTitle').innerHTML =
+            '<i class="fas fa-trash" style="color:#DC2626;"></i> Eliminar categoría';
+        document.getElementById('modalConfirmCatMsg').textContent =
+            '¿Seguro que deseas eliminar "' + nombre + '"?';
+        const form = e.target.closest('form');
+        document.getElementById('modalConfirmCatOk').onclick = function() {
+            cerrarModal('modalConfirmCat');
+            form.submit();
+        };
+        document.getElementById('modalConfirmCat').classList.add('open');
+    }
+</script>
+{% endblock %}
