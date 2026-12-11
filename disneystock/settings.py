@@ -90,8 +90,8 @@ LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/dashboard/'
 LOGOUT_REDIRECT_URL = '/login/'
 
-# Mismo tiempo de sesión que Laravel (SESSION_LIFETIME=120 minutos en .env.example)
-SESSION_COOKIE_AGE = 120 * 60
+# Mismo tiempo de sesión que Laravel (SESSION_LIFETIME=30 minutos en .env)
+SESSION_COOKIE_AGE = 30 * 60
 SESSION_SAVE_EVERY_REQUEST = True
 
 # Validadores de contraseña

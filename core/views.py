@@ -75,7 +75,7 @@ def login_view(request):
                         cache.delete(throttle_key)
                         login(request, user)
 
-                        # Si marca Recordarme dura 30 días; si no, usa SESSION_COOKIE_AGE (120 min)
+                        # Si marca Recordarme dura 30 días; si no, usa SESSION_COOKIE_AGE (30 min)
                         if remember:
                             request.session.set_expiry(60 * 60 * 24 * 30)
                         else:
